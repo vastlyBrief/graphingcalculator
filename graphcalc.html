@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Graphing Calculator</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --sidebar-bg: #16213e;
+    --sidebar-border: #0f3460;
+    --input-bg: #0d1b2a;
+    --input-border: #1e3a5f;
+    --text: #e0e6f0;
+    --text-dim: #8899aa;
+    --accent: #4fc3f7;
+    --grid-main: rgba(255,255,255,0.08);
+    --grid-sub: rgba(255,255,255,0.03);
+    --axis: rgba(255,255,255,0.25);
+    --colors: #4fc3f7, #f06292, #81c784, #ce93d8, #ffb74d, #80deea, #e57373, #aed581;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { display: flex; height: 100vh; overflow: hidden; background: var(--bg); font-family: 'Courier New', monospace; color: var(--text); }
+
+  /* SIDEBAR */
+  #sidebar {
+    width: 320px; min-width: 240px; max-width: 400px;
+    background: var(--sidebar-bg);
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--sidebar-border);
+    z-index: 10; position: relative; overflow: hidden;
+  }
+  #sidebar-header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--sidebar-border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  #sidebar-header span { font-size: 13px; color: var(--accent); letter-spacing: 2px; font-weight: bold; }
+  #expressions-list { flex: 1; overflow-y: auto; padding: 6px 0; }
+  #expressions-list::-webkit-scrollbar { width: 4px; }
+  #expressions-list::-webkit-scrollbar-thumb { background: var(--sidebar-border); border-radius: 2px; }
+
+  .expr-row {
+    display: flex; align-items: flex-start; padding: 6px 8px; gap: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    position: relative; transition: background 0.15s;
+  }
+  .expr-row:hover { background: rgba(79,195,247,0.04); }
+  .expr-row.slider-row { flex-direction: column; }
+
+  .expr-index { font-size: 10px; color: var(--text-dim); min-width: 18px; padding-top: 10px; text-align: right; }
+
+  .color-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    margin-top: 9px; cursor: pointer; flex-shrink: 0;
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .color-dot:hover { transform: scale(1.2); box-shadow: 0 0 8px currentColor; }
+  .color-dot.hidden-graph { opacity: 0.25; }
+
+  .expr-input-wrap { flex: 1; position: relative; }
+  .expr-input {
+    width: 100%; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'Courier New', monospace; font-size: 14px;
+    padding: 8px 28px 8px 4px; resize: none; min-height: 36px; overflow: hidden;
+    line-height: 1.4;
+  }
+  .expr-input::placeholder { color: var(--text-dim); font-size: 13px; }
+  .error-icon {
+    position: absolute; right: 6px; top: 8px; color: #f06292;
+    font-size: 14px; display: none; cursor: default;
+  }
+  .error-icon.show { display: block; }
+
+  .delete-btn {
+    background: none; border: none; color: var(--text-dim); cursor: pointer;
+    font-size: 16px; padding: 6px 4px; line-height: 1;
+    opacity: 0; transition: opacity 0.15s, color 0.15s;
+    margin-top: 4px;
+  }
+  .expr-row:hover .delete-btn { opacity: 1; }
+  .delete-btn:hover { color: #f06292; }
+
+  /* Slider */
+  .slider-header { display: flex; align-items: center; gap: 6px; width: 100%; }
+  .slider-label { font-size: 13px; color: var(--accent); }
+  .slider-value { font-size: 13px; color: var(--text); margin-left: auto; min-width: 50px; text-align: right; }
+  .slider-track {
+    width: 100%; height: 4px; background: var(--input-border);
+    border-radius: 2px; margin: 6px 0 4px; position: relative; cursor: pointer;
+  }
+  .slider-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+  .slider-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 2px solid white;
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    cursor: grab; box-shadow: 0 0 6px rgba(79,195,247,0.5);
+  }
+  .slider-range { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); }
+
+  #add-expr-btn {
+    margin: 8px; padding: 10px;
+    background: rgba(79,195,247,0.08); border: 1px dashed rgba(79,195,247,0.3);
+    color: var(--accent); border-radius: 6px; cursor: pointer; font-size: 13px;
+    transition: background 0.15s, border-color 0.15s; letter-spacing: 1px;
+  }
+  #add-expr-btn:hover { background: rgba(79,195,247,0.15); border-color: var(--accent); }
+
+  /* Keypad */
+  #keypad-toggle {
+    margin: 6px 8px; padding: 8px;
+    background: transparent; border: 1px solid var(--sidebar-border);
+    color: var(--text-dim); border-radius: 6px; cursor: pointer; font-size: 12px;
+    transition: all 0.15s; letter-spacing: 1px;
+  }
+  #keypad-toggle:hover { color: var(--accent); border-color: var(--accent); }
+  #keypad {
+    border-top: 1px solid var(--sidebar-border);
+    padding: 8px; display: none; flex-wrap: wrap; gap: 4px;
+  }
+  #keypad.open { display: flex; }
+  .kbtn {
+    flex: 1 1 18%; padding: 8px 4px; background: var(--input-bg);
+    border: 1px solid var(--input-border); color: var(--text);
+    border-radius: 5px; cursor: pointer; font-size: 12px; text-align: center;
+    transition: background 0.1s, color 0.1s; font-family: 'Courier New', monospace;
+    min-width: 42px;
+  }
+  .kbtn:hover { background: rgba(79,195,247,0.15); color: var(--accent); border-color: var(--accent); }
+  .kbtn.wide { flex: 2 1 38%; }
+
+  /* VIEWPORT */
+  #viewport { flex: 1; position: relative; overflow: hidden; }
+  #graph-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #graph-canvas.panning { cursor: grabbing; }
+
+  /* Tooltip */
+  #tooltip {
+    position: absolute; background: rgba(13,27,42,0.92);
+    border: 1px solid var(--accent); border-radius: 6px;
+    padding: 6px 10px; font-size: 12px; color: var(--text);
+    pointer-events: none; display: none; white-space: nowrap;
+    backdrop-filter: blur(4px); z-index: 100;
+  }
+
+  /* Zoom controls */
+  #zoom-controls {
+    position: absolute; bottom: 20px; right: 16px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .zoom-btn {
+    width: 32px; height: 32px; background: rgba(13,27,42,0.85);
+    border: 1px solid var(--sidebar-border); color: var(--text);
+    border-radius: 6px; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; backdrop-filter: blur(4px);
+  }
+  .zoom-btn:hover { background: rgba(79,195,247,0.15); color: var(--accent); border-color: var(--accent); }
+
+  /* Reset view button */
+  #reset-view {
+    position: absolute; top: 14px; right: 16px;
+    background: rgba(13,27,42,0.85); border: 1px solid var(--sidebar-border);
+    color: var(--text-dim); border-radius: 6px; cursor: pointer;
+    padding: 6px 12px; font-size: 11px; letter-spacing: 1px;
+    transition: all 0.15s; backdrop-filter: blur(4px);
+  }
+  #reset-view:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* Color picker popup */
+  #color-picker-popup {
+    position: fixed; background: var(--sidebar-bg);
+    border: 1px solid var(--sidebar-border); border-radius: 8px;
+    padding: 10px; display: none; z-index: 1000;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  #color-picker-popup.open { display: block; }
+  .color-swatch-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
+  .color-swatch {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; transition: transform 0.15s, border-color 0.15s;
+  }
+  .color-swatch:hover { transform: scale(1.2); border-color: white; }
+
+  /* Resize handle */
+  #resize-handle {
+    width: 4px; cursor: col-resize; background: var(--sidebar-border);
+    transition: background 0.15s; position: absolute; right: 0; top: 0; height: 100%; z-index: 20;
+  }
+  #resize-handle:hover { background: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4fc3f7" stroke-width="2">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+    </svg>
+    <span>GRAPH</span>
+  </div>
+  <div id="expressions-list"></div>
+  <button id="add-expr-btn">+ Add Expression</button>
+  <button id="keypad-toggle">⌨ Keypad</button>
+  <div id="keypad">
+    <button class="kbtn" data-insert="x">x</button>
+    <button class="kbtn" data-insert="y">y</button>
+    <button class="kbtn" data-insert="pi">π</button>
+    <button class="kbtn" data-insert="e">e</button>
+    <button class="kbtn" data-insert="^2">x²</button>
+    <button class="kbtn" data-insert="^">^</button>
+    <button class="kbtn" data-insert="sqrt(">√</button>
+    <button class="kbtn" data-insert="abs(">|x|</button>
+    <button class="kbtn" data-insert="sin(">sin</button>
+    <button class="kbtn" data-insert="cos(">cos</button>
+    <button class="kbtn" data-insert="tan(">tan</button>
+    <button class="kbtn" data-insert="ln(">ln</button>
+    <button class="kbtn" data-insert="log(">log</button>
+    <button class="kbtn" data-insert="(">(</button>
+    <button class="kbtn" data-insert=")">)</button>
+    <button class="kbtn" data-insert="{">{</button>
+    <button class="kbtn" data-insert="}">}</button>
+    <button class="kbtn" data-insert="<">&lt;</button>
+    <button class="kbtn" data-insert=">">&gt;</button>
+    <button class="kbtn wide" data-action="backspace">⌫ Back</button>
+    <button class="kbtn wide" data-action="clear">✕ Clear</button>
+  </div>
+  <div id="resize-handle"></div>
+</div>
+
+<div id="viewport">
+  <canvas id="graph-canvas"></canvas>
+  <div id="tooltip"></div>
+  <button id="reset-view">⊙ Reset</button>
+  <div id="zoom-controls">
+    <button class="zoom-btn" id="zoom-in">+</button>
+    <button class="zoom-btn" id="zoom-out">−</button>
+  </div>
+</div>
+
+<div id="color-picker-popup">
+  <div class="color-swatch-grid" id="color-swatches"></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// MATH PARSER (Recursive Descent)
+// ─────────────────────────────────────────────
+const COLORS = ['#4fc3f7','#f06292','#81c784','#ce93d8','#ffb74d','#80deea','#e57373','#aed581','#ff8a65','#b39ddb'];
+
+function tokenize(expr) {
+  const tokens = [];
+  let i = 0;
+  expr = expr.trim();
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    // Numbers
+    if (/[0-9.]/.test(ch)) {
+      let num = '';
+      while (i < expr.length && /[0-9.]/.test(expr[i])) num += expr[i++];
+      tokens.push({ type: 'num', val: parseFloat(num) });
+      continue;
+    }
+    // Identifiers/functions/constants
+    if (/[a-zA-Z_]/.test(ch)) {
+      let word = '';
+      while (i < expr.length && /[a-zA-Z_0-9]/.test(expr[i])) word += expr[i++];
+      tokens.push({ type: 'id', val: word });
+      continue;
+    }
+    // Absolute value |...|
+    if (ch === '|') { tokens.push({ type: 'abs_bar' }); i++; continue; }
+    // Operators and parens
+    if ('+-*/^(){}=<>,'.includes(ch)) { tokens.push({ type: 'op', val: ch }); i++; continue; }
+    i++;
+  }
+  return tokens;
+}
+
+// Insert implicit multiplication tokens
+function insertImplicit(tokens) {
+  const out = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i], p = out[out.length-1];
+    if (p) {
+      const prevIsVal = p.type==='num' || p.type==='id' || (p.type==='op' && (p.val===')' || p.val==='}'));
+      const nextIsVal = t.type==='num' || t.type==='id' || t.type==='abs_bar' || (t.type==='op' && t.val==='(');
+      if (prevIsVal && nextIsVal) {
+        out.push({ type:'op', val:'*' });
+      }
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+// Recursive descent parser → AST
+class Parser {
+  constructor(tokens, vars) {
+    this.tokens = tokens;
+    this.pos = 0;
+    this.vars = vars || {};
+    this.absDepth = 0;
+  }
+  peek() { return this.tokens[this.pos]; }
+  consume(expected) {
+    const t = this.tokens[this.pos];
+    if (expected && (!t || t.val !== expected)) throw new Error(`Expected ${expected}`);
+    this.pos++;
+    return t;
+  }
+  parseExpr() { return this.parseAddSub(); }
+  parseAddSub() {
+    let left = this.parseMulDiv();
+    while (this.peek() && (this.peek().val==='+' || this.peek().val==='-')) {
+      const op = this.consume().val;
+      const right = this.parseMulDiv();
+      left = { op, left, right };
+    }
+    return left;
+  }
+  parseMulDiv() {
+    let left = this.parsePow();
+    while (this.peek() && (this.peek().val==='*' || this.peek().val==='/')) {
+      const op = this.consume().val;
+      const right = this.parsePow();
+      left = { op, left, right };
+    }
+    return left;
+  }
+  parsePow() {
+    let base = this.parseUnary();
+    if (this.peek() && this.peek().val==='^') {
+      this.consume();
+      const exp = this.parsePow();
+      return { op:'^', left:base, right:exp };
+    }
+    return base;
+  }
+  parseUnary() {
+    if (this.peek() && this.peek().val==='-') {
+      this.consume();
+      return { op:'neg', operand: this.parsePow() };
+    }
+    if (this.peek() && this.peek().val==='+') { this.consume(); }
+    return this.parsePrimary();
+  }
+  parsePrimary() {
+    const t = this.peek();
+    if (!t) throw new Error('Unexpected end');
+    // Absolute value bars
+    if (t.type==='abs_bar') {
+      this.consume();
+      const inner = this.parseExpr();
+      if (this.peek() && this.peek().type==='abs_bar') this.consume();
+      return { op:'abs', operand:inner };
+    }
+    // Paren group
+    if (t.type==='op' && t.val==='(') {
+      this.consume();
+      const inner = this.parseExpr();
+      if (this.peek() && this.peek().val===')') this.consume();
+      return inner;
+    }
+    // Number
+    if (t.type==='num') { this.consume(); return { val: t.val }; }
+    // Identifier
+    if (t.type==='id') {
+      this.consume();
+      const name = t.val.toLowerCase();
+      // Constants
+      if (name==='pi' || name==='π') return { val: Math.PI };
+      if (name==='e') return { val: Math.E };
+      // Functions
+      const funcs = ['sin','cos','tan','csc','sec','cot','arcsin','arccos','arctan',
+                     'sinh','cosh','tanh','ln','log','sqrt','abs','ceil','floor','round',
+                     'asin','acos','atan','exp'];
+      if (funcs.includes(name)) {
+        if (this.peek() && this.peek().val==='(') {
+          this.consume('(');
+          const arg = this.parseExpr();
+          if (this.peek() && this.peek().val===')') this.consume();
+          return { fn: name, arg };
+        }
+      }
+      // Variable
+      return { varName: name };
+    }
+    throw new Error(`Unexpected token: ${JSON.stringify(t)}`);
+  }
+}
+
+function evalAST(node, vars) {
+  if (node === undefined || node === null) return NaN;
+  if (node.val !== undefined) return node.val;
+  if (node.varName !== undefined) {
+    const v = vars[node.varName];
+    return v !== undefined ? v : NaN;
+  }
+  if (node.op === 'neg') return -evalAST(node.operand, vars);
+  if (node.fn) {
+    const a = evalAST(node.arg, vars);
+    switch(node.fn) {
+      case 'sin': return Math.sin(a);
+      case 'cos': return Math.cos(a);
+      case 'tan': return Math.tan(a);
+      case 'csc': return 1/Math.sin(a);
+      case 'sec': return 1/Math.cos(a);
+      case 'cot': return Math.cos(a)/Math.sin(a);
+      case 'arcsin': case 'asin': return Math.asin(a);
+      case 'arccos': case 'acos': return Math.acos(a);
+      case 'arctan': case 'atan': return Math.atan(a);
+      case 'sinh': return Math.sinh(a);
+      case 'cosh': return Math.cosh(a);
+      case 'tanh': return Math.tanh(a);
+      case 'ln': return Math.log(a);
+      case 'log': return Math.log10(a);
+      case 'sqrt': return Math.sqrt(a);
+      case 'abs': return Math.abs(a);
+      case 'ceil': return Math.ceil(a);
+      case 'floor': return Math.floor(a);
+      case 'round': return Math.round(a);
+      case 'exp': return Math.exp(a);
+      default: return NaN;
+    }
+  }
+  if (node.op === 'abs') return Math.abs(evalAST(node.operand, vars));
+  const l = evalAST(node.left, vars);
+  const r = evalAST(node.right, vars);
+  switch(node.op) {
+    case '+': return l + r;
+    case '-': return l - r;
+    case '*': return l * r;
+    case '/': return l / r;
+    case '^': return Math.pow(l, r);
+  }
+  return NaN;
+}
+
+// Parse a full expression string, returning { fn(x, extraVars) } or null on error
+function parseExpression(str, sliderVars) {
+  try {
+    const tokens = insertImplicit(tokenize(str));
+    const parser = new Parser(tokens);
+    const ast = parser.parseExpr();
+    return function(x, extraVars) {
+      const vars = Object.assign({ x, t: x }, sliderVars || {}, extraVars || {});
+      return evalAST(ast, vars);
+    };
+  } catch(e) { return null; }
+}
+
+// Parse domain restriction: { lo < x < hi } or { x > lo }
+function parseDomain(str) {
+  const m = str.match(/\{([^}]+)\}/);
+  if (!m) return null;
+  const inner = m[1].trim();
+  // lo < x < hi  or  hi > x > lo
+  const r1 = inner.match(/^(.+?)\s*<\s*x\s*<\s*(.+)$/);
+  if (r1) {
+    try {
+      const lo = parseExpression(r1[1].trim(), {});
+      const hi = parseExpression(r1[2].trim(), {});
+      return { lo: lo(0), hi: hi(0) };
+    } catch(e) {}
+  }
+  const r2 = inner.match(/^(.+?)\s*>\s*x\s*>\s*(.+)$/);
+  if (r2) {
+    try {
+      const hi = parseExpression(r2[1].trim(), {});
+      const lo = parseExpression(r2[2].trim(), {});
+      return { lo: lo(0), hi: hi(0) };
+    } catch(e) {}
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+const canvas = document.getElementById('graph-canvas');
+const ctx = canvas.getContext('2d');
+
+let viewState = { cx: 0, cy: 0, scale: 80 }; // scale = pixels per unit
+let expressions = [];
+let nextId = 1;
+let nextColorIndex = 0;
+let sliderVars = {};
+let animFrameId = null;
+let dirty = true;
+
+function markDirty() { dirty = true; }
+
+// ─────────────────────────────────────────────
+// COORDINATE HELPERS
+// ─────────────────────────────────────────────
+function mathToPixel(mx, my) {
+  return {
+    px: canvas.width/2 + (mx - viewState.cx) * viewState.scale,
+    py: canvas.height/2 - (my - viewState.cy) * viewState.scale
+  };
+}
+function pixelToMath(px, py) {
+  return {
+    mx: viewState.cx + (px - canvas.width/2) / viewState.scale,
+    my: viewState.cy - (py - canvas.height/2) / viewState.scale
+  };
+}
+
+// ─────────────────────────────────────────────
+// ADAPTIVE GRID
+// ─────────────────────────────────────────────
+function niceStep(rawStep) {
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const r = rawStep / mag;
+  if (r < 1.5) return mag;
+  if (r < 3.5) return 2*mag;
+  if (r < 7.5) return 5*mag;
+  return 10*mag;
+}
+
+function drawGrid() {
+  const W = canvas.width, H = canvas.height;
+  const minStep = 40; // pixels
+  const rawStep = minStep / viewState.scale;
+  const step = niceStep(rawStep);
+  const pixStep = step * viewState.scale;
+
+  const { mx: xMin, my: yMax } = pixelToMath(0, 0);
+  const { mx: xMax, my: yMin } = pixelToMath(W, H);
+
+  // Sub-grid
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid-sub');
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  const subStep = step / 5;
+  const subPix = subStep * viewState.scale;
+  if (subPix > 6) {
+    const xStart = Math.floor(xMin / subStep) * subStep;
+    const yStart = Math.floor(yMin / subStep) * subStep;
+    ctx.beginPath();
+    for (let x = xStart; x <= xMax; x += subStep) {
+      const px = mathToPixel(x, 0).px;
+      ctx.moveTo(px, 0); ctx.lineTo(px, H);
+    }
+    for (let y = yStart; y <= yMax; y += subStep) {
+      const py = mathToPixel(0, y).py;
+      ctx.moveTo(0, py); ctx.lineTo(W, py);
+    }
+    ctx.stroke();
+  }
+
+  // Main grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 1;
+  const xStart = Math.floor(xMin / step) * step;
+  const yStart = Math.floor(yMin / step) * step;
+  ctx.beginPath();
+  for (let x = xStart; x <= xMax; x += step) {
+    const px = mathToPixel(x, 0).px;
+    ctx.moveTo(px, 0); ctx.lineTo(px, H);
+  }
+  for (let y = yStart; y <= yMax; y += step) {
+    const py = mathToPixel(0, y).py;
+    ctx.moveTo(0, py); ctx.lineTo(W, py);
+  }
+  ctx.stroke();
+
+  // Axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1.5;
+  const originPx = mathToPixel(0, 0);
+  // X axis
+  ctx.beginPath();
+  const axisY = Math.max(0, Math.min(H, originPx.py));
+  ctx.moveTo(0, axisY); ctx.lineTo(W, axisY);
+  ctx.stroke();
+  // Y axis
+  ctx.beginPath();
+  const axisX = Math.max(0, Math.min(W, originPx.px));
+  ctx.moveTo(axisX, 0); ctx.lineTo(axisX, H);
+  ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = 'rgba(180,200,220,0.65)';
+  ctx.font = '11px Courier New';
+  ctx.textAlign = 'center';
+  const labelY = Math.min(H - 8, Math.max(14, axisY + 14));
+  const labelX = Math.max(20, Math.min(W - 30, axisX - 8));
+
+  for (let x = xStart; x <= xMax; x += step) {
+    if (Math.abs(x) < step * 0.01) continue;
+    const px = mathToPixel(x, 0).px;
+    const label = formatNumber(x);
+    ctx.fillText(label, px, labelY);
+  }
+  ctx.textAlign = 'right';
+  for (let y = yStart; y <= yMax; y += step) {
+    if (Math.abs(y) < step * 0.01) continue;
+    const py = mathToPixel(0, y).py;
+    const label = formatNumber(y);
+    ctx.fillText(label, labelX, py + 4);
+  }
+  // Origin
+  ctx.textAlign = 'right';
+  ctx.fillText('0', labelX, labelY);
+}
+
+function formatNumber(n) {
+  if (Math.abs(n) >= 1e6 || (Math.abs(n) < 0.001 && n !== 0)) return n.toExponential(1);
+  const s = parseFloat(n.toPrecision(6));
+  return String(s);
+}
+
+// ─────────────────────────────────────────────
+// FUNCTION PLOTTING
+// ─────────────────────────────────────────────
+function plotExpression(expr) {
+  if (!expr.visible || !expr.fn) return;
+  const W = canvas.width;
+  ctx.strokeStyle = expr.color;
+  ctx.lineWidth = expr.lineWidth || 2;
+  if (expr.dashed) {
+    ctx.setLineDash([8, 5]);
+  } else {
+    ctx.setLineDash([]);
+  }
+
+  const pts = [];
+  let prevY = null, prevPy = null;
+  const ASYMPTOTE_THRESHOLD = canvas.height * 3;
+
+  for (let px = 0; px <= W; px++) {
+    const { mx } = pixelToMath(px, 0);
+    if (expr.domain && (mx < expr.domain.lo || mx > expr.domain.hi)) {
+      pts.push(null); prevY = null; continue;
+    }
+    const vars = Object.assign({}, sliderVars);
+    const my = expr.fn(mx, vars);
+    if (!isFinite(my) || isNaN(my)) { pts.push(null); prevY = null; continue; }
+    const { py } = mathToPixel(mx, my);
+    // Asymptote detection
+    if (prevY !== null && Math.abs(py - prevPy) > ASYMPTOTE_THRESHOLD) {
+      pts.push(null);
+    } else {
+      pts.push({ px, py });
+    }
+    prevY = my; prevPy = py;
+  }
+
+  // Draw path segments
+  ctx.beginPath();
+  let inPath = false;
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i] === null) { inPath = false; continue; }
+    const { px, py } = pts[i];
+    if (!inPath) { ctx.moveTo(px, py); inPath = true; }
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// ─────────────────────────────────────────────
+// POINTS OF INTEREST
+// ─────────────────────────────────────────────
+function findPointsOfInterest(expr) {
+  if (!expr.fn) return [];
+  const points = [];
+  const W = canvas.width;
+  const { mx: xMin } = pixelToMath(0, 0);
+  const { mx: xMax } = pixelToMath(W, 0);
+  const step = 1 / viewState.scale;
+
+  let prevY = null, prevDY = null;
+  for (let x = xMin; x <= xMax; x += step) {
+    const y = expr.fn(x, sliderVars);
+    if (!isFinite(y)) { prevY = null; continue; }
+
+    // X-intercept
+    if (prevY !== null && Math.sign(y) !== Math.sign(prevY) && Math.abs(y - prevY) < 5) {
+      const xInt = x - step * y / (y - prevY);
+      points.push({ type: 'zero', x: xInt, y: 0, label: `(${xInt.toFixed(3)}, 0)` });
+    }
+
+    // Extrema (sign change in derivative)
+    const dy = (y - prevY) / step;
+    if (prevDY !== null && Math.sign(dy) !== Math.sign(prevDY) && Math.abs(dy) < 100) {
+      points.push({ type: 'extremum', x: x - step/2, y: expr.fn(x - step/2, sliderVars), label: `(${(x-step/2).toFixed(3)}, ${y.toFixed(3)})` });
+    }
+    prevDY = dy;
+    prevY = y;
+  }
+
+  // Y-intercept
+  if (!expr.domain || (expr.domain.lo <= 0 && expr.domain.hi >= 0)) {
+    const y0 = expr.fn(0, sliderVars);
+    if (isFinite(y0)) points.push({ type: 'yint', x: 0, y: y0, label: `(0, ${y0.toFixed(3)})` });
+  }
+
+  return points.slice(0, 20); // cap
+}
+
+function drawPOI(points, color) {
+  ctx.setLineDash([]);
+  points.forEach(p => {
+    const { px, py } = mathToPixel(p.x, p.y);
+    if (px < -10 || px > canvas.width+10 || py < -10 || py > canvas.height+10) return;
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(13,27,42,0.8)';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+}
+
+// ─────────────────────────────────────────────
+// MAIN RENDER
+// ─────────────────────────────────────────────
+function render() {
+  animFrameId = requestAnimationFrame(render);
+  if (!dirty) return;
+  dirty = false;
+
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#0d1b2a';
+  ctx.fillRect(0, 0, W, H);
+
+  drawGrid();
+
+  expressions.forEach(expr => {
+    if (!expr.visible || !expr.fn) return;
+    plotExpression(expr);
+    if (expr.showPOI !== false) {
+      const pts = findPointsOfInterest(expr);
+      drawPOI(pts, expr.color);
+      expr._poi = pts;
+    }
+  });
+
+  // Crosshair
+  if (traceState.active && traceState.expr && traceState.px !== null) {
+    const { px, py } = mathToPixel(traceState.mx, traceState.my);
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI*2);
+    ctx.fillStyle = traceState.expr.color;
+    ctx.fill();
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+// ─────────────────────────────────────────────
+// EXPRESSION MANAGEMENT
+// ─────────────────────────────────────────────
+function parseAndBuild(expr) {
+  expr.fn = null;
+  expr.isSlider = false;
+  expr.domain = null;
+  expr.error = false;
+
+  const raw = expr.text.trim();
+  if (!raw) return;
+
+  // Slider: "a = 4" (single letter = number)
+  const sliderMatch = raw.match(/^([a-zA-Z])\s*=\s*(.+)$/);
+  if (sliderMatch && sliderMatch[1] !== 'y' && sliderMatch[1] !== 'x') {
+    const varName = sliderMatch[1];
+    const valFn = parseExpression(sliderMatch[2], sliderVars);
+    if (valFn) {
+      const val = valFn(0, sliderVars);
+      if (isFinite(val)) {
+        sliderVars[varName] = val;
+        expr.isSlider = true;
+        expr.sliderVar = varName;
+        expr.sliderVal = val;
+        expr.sliderMin = -10;
+        expr.sliderMax = 10;
+        return;
+      }
+    }
+  }
+
+  // Domain restriction
+  expr.domain = parseDomain(raw);
+  const exprWithoutDomain = raw.replace(/\{[^}]*\}/, '').trim();
+
+  // y = f(x)
+  const yEq = exprWithoutDomain.match(/^y\s*=\s*(.+)$/i);
+  if (yEq) {
+    const fn = parseExpression(yEq[1], sliderVars);
+    if (fn) { expr.fn = fn; }
+    else { expr.error = true; }
+    return;
+  }
+  // x = constant
+  const xEq = exprWithoutDomain.match(/^x\s*=\s*(.+)$/i);
+  if (xEq) {
+    const cFn = parseExpression(xEq[1], sliderVars);
+    if (cFn) {
+      const c = cFn(0, sliderVars);
+      expr.fn = null;
+      expr.isVertical = true;
+      expr.verticalX = c;
+    } else { expr.error = true; }
+    return;
+  }
+  // Bare f(x) — treat as y = expr
+  const fn = parseExpression(exprWithoutDomain, sliderVars);
+  if (fn) { expr.fn = fn; }
+  else { expr.error = true; }
+}
+
+// Extended plotExpression for vertical lines
+const _origPlot = plotExpression;
+function plotExpressionFull(expr) {
+  if (!expr.visible) return;
+  if (expr.isVertical) {
+    const { px } = mathToPixel(expr.verticalX, 0);
+    ctx.strokeStyle = expr.color;
+    ctx.lineWidth = expr.lineWidth || 2;
+    if (expr.dashed) ctx.setLineDash([8,5]); else ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
+  _origPlot(expr);
+}
+
+// Override plotExpression call in render
+const origRenderBody = render.toString();
+// Patch: use plotExpressionFull
+function renderFull() {
+  animFrameId = requestAnimationFrame(renderFull);
+  if (!dirty) return;
+  dirty = false;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0d1b2a';
+  ctx.fillRect(0, 0, W, H);
+  drawGrid();
+  expressions.forEach(expr => {
+    if (!expr.visible) return;
+    plotExpressionFull(expr);
+    if (!expr.isSlider && !expr.isVertical && expr.fn) {
+      const pts = findPointsOfInterest(expr);
+      drawPOI(pts, expr.color);
+      expr._poi = pts;
+    }
+  });
+  if (traceState.active && traceState.expr && traceState.px !== null) {
+    const { px, py } = mathToPixel(traceState.mx, traceState.my);
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(px,0); ctx.lineTo(px,canvas.height); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,py); ctx.lineTo(canvas.width,py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(px,py,6,0,Math.PI*2);
+    ctx.fillStyle = traceState.expr.color; ctx.fill();
+    ctx.strokeStyle='white'; ctx.lineWidth=2; ctx.stroke();
+  }
+}
+
+// ─────────────────────────────────────────────
+// SIDEBAR UI
+// ─────────────────────────────────────────────
+function addExpression(text, color) {
+  const id = nextId++;
+  const col = color || COLORS[nextColorIndex++ % COLORS.length];
+  const expr = { id, text: text||'', color: col, visible: true, fn: null, lineWidth: 2, dashed: false };
+  expressions.push(expr);
+  parseAndBuild(expr);
+  renderExpressionList();
+  markDirty();
+  return expr;
+}
+
+function removeExpression(id) {
+  expressions = expressions.filter(e => e.id !== id);
+  renderExpressionList();
+  markDirty();
+}
+
+function renderExpressionList() {
+  const list = document.getElementById('expressions-list');
+  list.innerHTML = '';
+  expressions.forEach((expr, idx) => {
+    const row = document.createElement('div');
+    row.className = 'expr-row' + (expr.isSlider ? ' slider-row' : '');
+    row.dataset.id = expr.id;
+
+    const indexEl = document.createElement('div');
+    indexEl.className = 'expr-index';
+    indexEl.textContent = idx + 1;
+
+    const dot = document.createElement('div');
+    dot.className = 'color-dot' + (expr.visible ? '' : ' hidden-graph');
+    dot.style.background = expr.color;
+    dot.title = 'Click to toggle / right-click for options';
+    dot.addEventListener('click', () => {
+      expr.visible = !expr.visible;
+      dot.classList.toggle('hidden-graph', !expr.visible);
+      markDirty();
+    });
+    dot.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openColorPicker(e, expr, dot);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'delete-btn';
+    delBtn.innerHTML = '&times;';
+    delBtn.addEventListener('click', () => removeExpression(expr.id));
+
+    if (expr.isSlider) {
+      const header = document.createElement('div');
+      header.className = 'slider-header';
+      header.appendChild(indexEl);
+      header.appendChild(dot);
+
+      const label = document.createElement('span');
+      label.className = 'slider-label';
+      label.textContent = expr.sliderVar + ' =';
+
+      const valueEl = document.createElement('span');
+      valueEl.className = 'slider-value';
+      valueEl.textContent = expr.sliderVal.toFixed(3);
+
+      header.appendChild(label);
+      header.appendChild(valueEl);
+      header.appendChild(delBtn);
+
+      const track = document.createElement('div');
+      track.className = 'slider-track';
+      const fill = document.createElement('div');
+      fill.className = 'slider-fill';
+      const thumb = document.createElement('div');
+      thumb.className = 'slider-thumb';
+
+      const updateSlider = (val) => {
+        expr.sliderVal = val;
+        sliderVars[expr.sliderVar] = val;
+        valueEl.textContent = val.toFixed(3);
+        const pct = (val - expr.sliderMin) / (expr.sliderMax - expr.sliderMin);
+        fill.style.width = (pct * 100) + '%';
+        thumb.style.left = (pct * 100) + '%';
+        // re-parse dependent expressions
+        expressions.forEach(e => { if (!e.isSlider) parseAndBuild(e); });
+        markDirty();
+      };
+
+      const initPct = (expr.sliderVal - expr.sliderMin) / (expr.sliderMax - expr.sliderMin);
+      fill.style.width = (initPct*100)+'%';
+      thumb.style.left = (initPct*100)+'%';
+
+      let dragging = false;
+      const onDown = (e) => {
+        dragging = true;
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', () => { dragging = false; }, { once: true });
+        onMove(e);
+      };
+      const onMove = (e) => {
+        if (!dragging) return;
+        const rect = track.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const val = expr.sliderMin + pct * (expr.sliderMax - expr.sliderMin);
+        updateSlider(val);
+      };
+      thumb.addEventListener('mousedown', onDown);
+      track.addEventListener('mousedown', onDown);
+
+      const range = document.createElement('div');
+      range.className = 'slider-range';
+      range.innerHTML = `<span>${expr.sliderMin}</span><span>${expr.sliderMax}</span>`;
+
+      track.appendChild(fill);
+      track.appendChild(thumb);
+
+      row.appendChild(header);
+      row.appendChild(track);
+      row.appendChild(range);
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'expr-input-wrap';
+
+      const input = document.createElement('textarea');
+      input.className = 'expr-input';
+      input.value = expr.text;
+      input.placeholder = 'y = ...';
+      input.rows = 1;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      input.autocorrect = 'off';
+      input.addEventListener('input', () => {
+        expr.text = input.value;
+        autoResize(input);
+        parseAndBuild(expr);
+        if (expr.isSlider) { renderExpressionList(); return; }
+        updateErrorIcon(errorIcon, expr);
+        markDirty();
+      });
+      input.addEventListener('focus', () => { focusedInput = input; });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          if (idx === expressions.length - 1) addExpression();
+          // focus next
+          const rows = document.querySelectorAll('.expr-input');
+          if (rows[idx+1]) rows[idx+1].focus();
+        }
+      });
+
+      const errorIcon = document.createElement('span');
+      errorIcon.className = 'error-icon';
+      errorIcon.textContent = '⚠';
+      errorIcon.title = 'Invalid expression';
+      updateErrorIcon(errorIcon, expr);
+
+      wrap.appendChild(input);
+      wrap.appendChild(errorIcon);
+      row.appendChild(indexEl);
+      row.appendChild(dot);
+      row.appendChild(wrap);
+      row.appendChild(delBtn);
+    }
+
+    list.appendChild(row);
+  });
+}
+
+function updateErrorIcon(el, expr) {
+  if (expr.error) el.classList.add('show');
+  else el.classList.remove('show');
+}
+
+function autoResize(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 'px';
+}
+
+// ─────────────────────────────────────────────
+// COLOR PICKER
+// ─────────────────────────────────────────────
+const colorPickerEl = document.getElementById('color-picker-popup');
+const swatchGrid = document.getElementById('color-swatches');
+let colorPickerTarget = null;
+
+COLORS.forEach(c => {
+  const sw = document.createElement('div');
+  sw.className = 'color-swatch';
+  sw.style.background = c;
+  sw.addEventListener('click', () => {
+    if (colorPickerTarget) {
+      colorPickerTarget.expr.color = c;
+      colorPickerTarget.dot.style.background = c;
+      markDirty();
+    }
+    colorPickerEl.classList.remove('open');
+  });
+  swatchGrid.appendChild(sw);
+});
+
+// Style options row
+const styleRow = document.createElement('div');
+styleRow.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+['Solid','Dashed','Thin','Thick'].forEach((s,i) => {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.style.cssText = 'flex:1;padding:4px;background:#0d1b2a;border:1px solid #1e3a5f;color:#e0e6f0;border-radius:4px;cursor:pointer;font-size:11px;';
+  b.addEventListener('click', () => {
+    if (!colorPickerTarget) return;
+    if (s==='Dashed') colorPickerTarget.expr.dashed = true;
+    if (s==='Solid') colorPickerTarget.expr.dashed = false;
+    if (s==='Thin') colorPickerTarget.expr.lineWidth = 1;
+    if (s==='Thick') colorPickerTarget.expr.lineWidth = 3.5;
+    markDirty();
+    colorPickerEl.classList.remove('open');
+  });
+  styleRow.appendChild(b);
+});
+colorPickerEl.appendChild(styleRow);
+
+function openColorPicker(e, expr, dot) {
+  colorPickerTarget = { expr, dot };
+  colorPickerEl.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
+  colorPickerEl.style.top = Math.min(e.clientY, window.innerHeight - 160) + 'px';
+  colorPickerEl.classList.add('open');
+}
+document.addEventListener('click', (e) => {
+  if (!colorPickerEl.contains(e.target) && !e.target.classList.contains('color-dot')) {
+    colorPickerEl.classList.remove('open');
+  }
+});
+
+// ─────────────────────────────────────────────
+// KEYPAD
+// ─────────────────────────────────────────────
+let focusedInput = null;
+document.getElementById('keypad-toggle').addEventListener('click', () => {
+  document.getElementById('keypad').classList.toggle('open');
+});
+document.querySelectorAll('.kbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const action = btn.dataset.action;
+    const insert = btn.dataset.insert;
+    if (!focusedInput) {
+      // Focus last or first
+      const inputs = document.querySelectorAll('.expr-input');
+      if (inputs.length) { focusedInput = inputs[inputs.length-1]; focusedInput.focus(); }
+    }
+    if (!focusedInput) return;
+    if (action === 'backspace') {
+      const s = focusedInput.selectionStart, e2 = focusedInput.selectionEnd;
+      if (s !== e2) {
+        focusedInput.setRangeText('', s, e2, 'end');
+      } else if (s > 0) {
+        focusedInput.setRangeText('', s-1, s, 'end');
+      }
+    } else if (action === 'clear') {
+      focusedInput.value = '';
+    } else if (insert) {
+      const s = focusedInput.selectionStart;
+      focusedInput.setRangeText(insert, s, focusedInput.selectionEnd, 'end');
+    }
+    focusedInput.dispatchEvent(new Event('input'));
+    focusedInput.focus();
+  });
+});
+
+// ─────────────────────────────────────────────
+// PAN & ZOOM
+// ─────────────────────────────────────────────
+let panState = { active: false, startX: 0, startY: 0, startCx: 0, startCy: 0 };
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  panState = { active: true, startX: e.clientX, startY: e.clientY, startCx: viewState.cx, startCy: viewState.cy };
+  canvas.classList.add('panning');
+});
+document.addEventListener('mousemove', (e) => {
+  if (panState.active) {
+    const dx = (e.clientX - panState.startX) / viewState.scale;
+    const dy = (e.clientY - panState.startY) / viewState.scale;
+    viewState.cx = panState.startCx - dx;
+    viewState.cy = panState.startCy + dy;
+    markDirty();
+  }
+  handleMouseMove(e);
+});
+document.addEventListener('mouseup', () => {
+  panState.active = false;
+  canvas.classList.remove('panning');
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = pixelToMath(e.clientX - rect.left, e.clientY - rect.top).mx;
+  const my = pixelToMath(e.clientX - rect.left, e.clientY - rect.top).my;
+  const factor = e.deltaY < 0 ? 1.12 : 1/1.12;
+  viewState.scale *= factor;
+  // Keep mouse point fixed
+  viewState.cx = mx - (e.clientX - rect.left - canvas.width/2) / viewState.scale;
+  viewState.cy = my + (e.clientY - rect.top - canvas.height/2) / viewState.scale;
+  markDirty();
+}, { passive: false });
+
+document.getElementById('zoom-in').addEventListener('click', () => { viewState.scale *= 1.25; markDirty(); });
+document.getElementById('zoom-out').addEventListener('click', () => { viewState.scale /= 1.25; markDirty(); });
+document.getElementById('reset-view').addEventListener('click', () => {
+  viewState = { cx: 0, cy: 0, scale: 80 };
+  markDirty();
+});
+
+// ─────────────────────────────────────────────
+// TRACE / CROSSHAIR
+// ─────────────────────────────────────────────
+let traceState = { active: false, expr: null, mx: 0, my: 0, px: null };
+const tooltip = document.getElementById('tooltip');
+
+function handleMouseMove(e) {
+  if (panState.active) { tooltip.style.display='none'; traceState.active=false; markDirty(); return; }
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  if (px < 0 || py < 0 || px > canvas.width || py > canvas.height) {
+    tooltip.style.display='none'; traceState.active=false; markDirty(); return;
+  }
+  const { mx, my: mouseY } = pixelToMath(px, py);
+  
+  // Find nearest visible fn expression
+  let best = null, bestDist = Infinity;
+  expressions.forEach(expr => {
+    if (!expr.visible || !expr.fn) return;
+    const fy = expr.fn(mx, sliderVars);
+    if (!isFinite(fy)) return;
+    const dist = Math.abs(fy - mouseY) * viewState.scale;
+    if (dist < bestDist && dist < 25) { bestDist = dist; best = { expr, x: mx, y: fy }; }
+  });
+
+  if (best) {
+    traceState = { active: true, expr: best.expr, mx: best.x, my: best.y, px };
+    const screenPt = mathToPixel(best.x, best.y);
+    tooltip.style.display = 'block';
+    tooltip.style.left = Math.min(screenPt.px + 14, canvas.width - 130) + 'px';
+    tooltip.style.top = Math.max(10, screenPt.py - 36) + 'px';
+    tooltip.innerHTML = `<span style="color:${best.expr.color}">●</span> (${best.x.toFixed(4)}, ${best.y.toFixed(4)})`;
+  } else {
+    traceState.active = false;
+    tooltip.style.display = 'none';
+  }
+  markDirty();
+}
+
+// ─────────────────────────────────────────────
+// RESIZE
+// ─────────────────────────────────────────────
+function resizeCanvas() {
+  const rect = document.getElementById('viewport').getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+  markDirty();
+}
+window.addEventListener('resize', () => { resizeCanvas(); });
+resizeCanvas();
+
+// Sidebar resize
+const handle = document.getElementById('resize-handle');
+const sidebar = document.getElementById('sidebar');
+let sidebarDrag = false;
+handle.addEventListener('mousedown', (e) => { sidebarDrag = true; e.preventDefault(); });
+document.addEventListener('mousemove', (e) => {
+  if (!sidebarDrag) return;
+  const w = Math.max(200, Math.min(500, e.clientX));
+  sidebar.style.width = w + 'px';
+  resizeCanvas();
+});
+document.addEventListener('mouseup', () => { sidebarDrag = false; });
+
+// ─────────────────────────────────────────────
+// ADD / INIT BUTTON
+// ─────────────────────────────────────────────
+document.getElementById('add-expr-btn').addEventListener('click', () => {
+  addExpression();
+  // Focus the new input
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('.expr-input');
+    if (inputs.length) inputs[inputs.length-1].focus();
+  }, 50);
+});
+
+// ─────────────────────────────────────────────
+// OVERRIDE RENDER LOOP
+// ─────────────────────────────────────────────
+// Stop old render loop if started
+if (animFrameId) cancelAnimationFrame(animFrameId);
+renderFull(); // Start the corrected loop
+
+// ─────────────────────────────────────────────
+// DEFAULT EXPRESSIONS
+// ─────────────────────────────────────────────
+addExpression('y = sin(x)', COLORS[0]);
+addExpression('y = x^2 / 4', COLORS[1]);
+addExpression('y = cos(x) { -3 < x < 3 }', COLORS[2]);
+</script>
+</body>
+</html>
